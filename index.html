@@ -234,6 +234,20 @@
   .pt-cpt { grid-row: 1 / span 2; grid-column: 3; display: flex; align-items: center; gap: 6px; }
   .pt-cpt button { width: 42px; height: 42px; padding: 0; font-size: 22px; line-height: 1; }
   .pt-cpt input { width: 62px; text-align: center; padding: 9px 4px; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  #pt-mode { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 4px 0 8px; }
+  #pt-mode button { padding: 12px 8px; font-size: 14px; }
+  #pt-mode button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .pt-modif { grid-row: 1 / span 2; grid-column: 3; padding: 11px 12px; font-size: 14px; }
+  .pt-panneau { grid-column: 1 / -1; border-top: 1px solid var(--trait); margin-top: 8px; padding-top: 10px; }
+  .pt-champ { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; font-size: 15px; }
+  .pt-champ .pt-cpt { display: flex; }
+  .pt-champ .pt-cpt input { width: 84px; }
+  .pt-apercu { font-size: 13px; color: var(--doux); min-height: 18px; margin: 2px 0 8px; font-variant-numeric: tabular-nums; }
+  .pt-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .pt-actions button { padding: 13px 8px; font-size: 16px; font-weight: 600; }
+  .pt-actions .ajouter { background: var(--accent); border-color: var(--accent); color: #fff; }
+  #ecran-protech.modif .pt-ligne > .pt-cpt, #ecran-protech.modif #pt-resume, #ecran-protech.modif #pt-total,
+  #ecran-protech.modif .pt-inv, #ecran-protech:not(.modif) .pt-modif, #ecran-protech:not(.modif) .pt-panneau { display: none; }
   #pt-resume { position: sticky; bottom: 0; background: var(--fond); padding-top: 4px; }
   #pt-resume .principal { margin-top: 8px; }
   #pt-msg { min-height: 18px; }
@@ -321,6 +335,10 @@
 
 <section id="ecran-protech" hidden>
   <div class="entete"><b>Inventaire ProTech</b><span class="compteur" id="pt-total"></span></div>
+  <div id="pt-mode" role="group" aria-label="Que faire">
+    <button type="button" data-pt="modif" aria-pressed="true">Modifier le stock</button>
+    <button type="button" data-pt="inv" aria-pressed="false">Inventaire complet</button>
+  </div>
   <p class="aide" id="pt-aide">Compte les cartons pleins de chaque produit dans la réserve, puis enregistre.</p>
   <div id="pt-recherche-boite">
     <input id="pt-recherche" type="text" enterkeyhint="search" placeholder="Rechercher (ETB, classeur rose…)" autocomplete="off" aria-label="Rechercher un produit">
@@ -1707,7 +1725,7 @@
     session.live = 'INVENTAIRE PROTECH';
     ecrire('svl-code', session.code);
     $('ecran-depart').hidden = true; $('ecran-protech').hidden = false;
-    $('pt-msg').textContent = ''; $('pt-total').textContent = '';
+    $('pt-msg').textContent = ''; $('pt-total').textContent = ''; ptChoisir('modif');
     $('pt-valider').disabled = true;
     $('pt-recherche').value = ''; $('pt-effacer').hidden = true; $('pt-rien').hidden = true;
     $('pt-liste').innerHTML = '<div class="aide">Lecture de la liste des produits…</div>';
@@ -1719,9 +1737,9 @@
         $('pt-liste').innerHTML = '<div class="aide">Aucun produit : remplis l\'onglet PROTECH CARTONS du Sheet (produit, pièces par carton).</div>';
         return;
       }
-      $('pt-aide').textContent = 'Compte les cartons pleins de chaque produit dans la réserve, puis enregistre.'
-        + (ptDernier ? ' Dernier inventaire : ' + ptDernier.date + ' à ' + String(ptDernier.heure).slice(0, 5) + '.' : '')
+      ptAideFin = (ptDernier ? ' Dernier inventaire : ' + ptDernier.date + ' à ' + String(ptDernier.heure).slice(0, 5) + '.' : '')
         + (ptStock && /^Inventaire du/.test(ptStock.info) ? ' Stock à jour chaque nuit (' + ptStock.info + ').' : '');
+      ptChoisir(ptMode);
       $('pt-liste').innerHTML = ptProduits.map(function (p, i) {
         var der = ptDernier && ptDernier.cartons && ptDernier.cartons[p.produit] != null ? ptDernier.cartons[p.produit] : null;
         var st = ptStock && ptStock.produits ? ptStock.produits[p.produit] : null;
@@ -1729,16 +1747,17 @@
           + (p.photo ? '<img class="pt-photo" loading="lazy" alt="" src="' + ptEsc(p.photo) + '">' : '<div class="pt-photo"></div>')
           + '<div class="pt-nom">' + ptEsc(p.produit) + '</div>'
           + '<div class="pt-det">' + (p.parCarton ? p.parCarton + ' pièces / carton' : '<span class="manque">pièces par carton à remplir dans le Sheet</span>')
-          + (der != null ? ' · dernier : ' + der : '') + '<span class="pt-pcs"></span>'
-          + (st && st.reste !== '' ? '<br><span class="pt-stock">Stock actuel : ' + ptEsc(st.reste) + ' pièces'
-            + (st.cartons !== '' ? ' (≈ ' + ptEsc(st.cartons) + ' carton' + (parseFloat(String(st.cartons).replace(',', '.')) >= 2 ? 's' : '') + ')' : '') + '</span>' : '')
-          + '</div>'
+          + '<span class="pt-inv">' + (der != null ? ' · dernier : ' + der : '') + '<span class="pt-pcs"></span></span>'
+          + '<br><span class="pt-stock">' + ptTexteStock(st) + '</span></div>'
           + '<div class="pt-cpt"><button type="button" class="moins" aria-label="Un carton de moins">−</button>'
           + '<input type="text" inputmode="numeric" value="" placeholder="0" aria-label="Cartons ' + ptEsc(p.produit) + '">'
-          + '<button type="button" class="plus" aria-label="Un carton de plus">+</button></div></div>';
+          + '<button type="button" class="plus" aria-label="Un carton de plus">+</button></div>'
+          + '<button type="button" class="pt-modif" aria-expanded="false" aria-label="Modifier ' + ptEsc(p.produit) + '">Modifier</button>'
+          + '<div class="pt-panneau" hidden></div></div>';
       }).join('');
       Array.prototype.forEach.call($('pt-liste').querySelectorAll('.pt-ligne'), function (l) {
         var inp = l.querySelector('input');
+        l.querySelector('.pt-modif').onclick = function () { ptOuvrir(l); };
         l.querySelector('.moins').onclick = function () { inp.value = Math.max(0, ptNombre(inp.value) - 1) || ''; ptMaj(); };
         l.querySelector('.plus').onclick = function () { inp.value = ptNombre(inp.value) + 1; ptMaj(); };
         inp.oninput = function () { inp.value = String(inp.value).replace(/\D/g, ''); ptMaj(); };
@@ -1749,6 +1768,77 @@
       var msg = String(e && e.message || e);
       $('pt-liste').innerHTML = '<div class="aide">' + ptEsc(msg.indexOf('CODE_INVALIDE') >= 0 ? 'Code d\'accès incorrect.' : 'Lecture impossible : ' + msg) + '</div>';
     });
+  }
+  // ---- Modifier le stock d'un produit : ajouter ou retirer des cartons et des pièces (onglet MOUVEMENTS PROTECH) ----
+  var ptMode = 'modif', ptAideFin = '';
+  function ptChoisir(m) {
+    ptMode = m;
+    $('ecran-protech').classList.toggle('modif', m === 'modif');
+    Array.prototype.forEach.call(document.querySelectorAll('#pt-mode button'), function (b) {
+      b.setAttribute('aria-pressed', String(b.dataset.pt === m));
+    });
+    $('pt-aide').textContent = (m === 'modif'
+      ? 'Touche « Modifier » pour ajouter ou retirer des cartons ou des pièces sur un seul produit.'
+      : 'Compte les cartons pleins de TOUS les produits, puis enregistre : un produit laissé vide passe à 0.') + ptAideFin;
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('#pt-mode button'), function (b) {
+    b.onclick = function () { ptChoisir(b.dataset.pt); };
+  });
+  function ptPcs(n) { return Number(n).toLocaleString('fr-FR') + ' pièce' + (Math.abs(n) >= 2 ? 's' : ''); }
+  function ptTexteStock(st) {
+    if (!st || st.reste === '') return 'Stock pas encore saisi';
+    var c = parseFloat(String(st.cartons).replace(',', '.'));
+    return 'Stock actuel : ' + ptPcs(st.reste) + (st.cartons !== '' ? ' (≈ ' + ptEsc(st.cartons) + ' carton' + (Math.abs(c) >= 2 ? 's' : '') + ')' : '');
+  }
+  function ptOuvrir(l) {
+    var pan = l.querySelector('.pt-panneau'), btn = l.querySelector('.pt-modif');
+    if (!pan.hidden) { pan.hidden = true; pan.innerHTML = ''; btn.textContent = 'Modifier'; btn.setAttribute('aria-expanded', 'false'); return; }
+    var p = ptProduits[+l.dataset.i], envoi = '';
+    function champ(cle, titre) {
+      return '<div class="pt-champ"><span>' + titre + '</span><div class="pt-cpt"><button type="button" data-c="' + cle + '" data-d="-1" aria-label="Un de moins, ' + titre + '">−</button>'
+        + '<input type="text" inputmode="numeric" placeholder="0" data-c="' + cle + '" aria-label="' + titre + '"><button type="button" data-c="' + cle + '" data-d="1" aria-label="Un de plus, ' + titre + '">+</button></div></div>';
+    }
+    pan.innerHTML = (p.parCarton ? champ('cartons', 'Cartons (' + p.parCarton + ' pièces)') : '') + champ('pieces', 'Pièces')
+      + '<div class="pt-apercu" aria-live="polite"></div><div class="pt-actions"><button type="button" class="retirer">− Retirer</button><button type="button" class="ajouter">+ Ajouter</button></div>';
+    pan.hidden = false; btn.textContent = 'Fermer'; btn.setAttribute('aria-expanded', 'true');
+    var ap = pan.querySelector('.pt-apercu'), plus = pan.querySelector('.ajouter'), moins = pan.querySelector('.retirer');
+    function val(c) { var i = pan.querySelector('input[data-c="' + c + '"]'); return i ? ptNombre(i.value) : 0; }
+    function stock() { var s = ptStock && ptStock.produits && ptStock.produits[p.produit]; return s && s.reste !== '' ? Number(s.reste) : null; }
+    function maj() {
+      var t = val('cartons') * (p.parCarton || 0) + val('pieces'), s = stock();
+      envoi = '';                                    // saisie changée : ce sera un nouveau mouvement
+      plus.disabled = !t; moins.disabled = !t || s === null || s < t;
+      ap.textContent = !t ? '' : ptPcs(t) + ' · après ajout : ' + ptPcs(s === null || s < 0 ? t : s + t)
+        + (s !== null && s >= t ? ' · après retrait : ' + ptPcs(s - t) : '');
+    }
+    Array.prototype.forEach.call(pan.querySelectorAll('input'), function (i) { i.oninput = function () { i.value = i.value.replace(/\D/g, ''); maj(); }; });
+    Array.prototype.forEach.call(pan.querySelectorAll('button[data-d]'), function (b) {
+      b.onclick = function () { var i = pan.querySelector('input[data-c="' + b.dataset.c + '"]'); i.value = Math.max(0, ptNombre(i.value) + Number(b.dataset.d)) || ''; maj(); };
+    });
+    function envoyer(sens) {
+      var c = val('cartons'), n = val('pieces');
+      envoi = envoi || Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+      Array.prototype.forEach.call(pan.querySelectorAll('button, input'), function (x) { x.disabled = true; });
+      ap.textContent = 'Enregistrement…';
+      var id = envoi + '-' + sens;
+      appeler('protechMouvement', { produit: p.produit, sens: sens, cartons: c, pieces: n, id: id }).then(function (r) {
+        bip(880, 0.12);
+        ptStock = ptStock || { info: '', produits: {} };
+        ptStock.produits[p.produit] = { reste: r.reste, cartons: r.cartons };
+        l.querySelector('.pt-stock').textContent = ptTexteStock(ptStock.produits[p.produit]);
+        Array.prototype.forEach.call(pan.querySelectorAll('button, input'), function (x) { x.disabled = false; if (x.tagName === 'INPUT') x.value = ''; });
+        maj();
+        ap.textContent = (sens === 'ajout' ? 'Ajouté' : 'Retiré') + '. Stock : ' + ptPcs(r.reste) + '.';
+      }).catch(function (e) {
+        var m = String(e && e.message || e);
+        Array.prototype.forEach.call(pan.querySelectorAll('button, input'), function (x) { x.disabled = false; });
+        maj(); envoi = id.split('-')[0];                           // même envoi si on retouche le bouton : jamais compté deux fois
+        ap.textContent = m.indexOf('STOCK_INSUFFISANT') >= 0 ? 'Pas enregistré : il n\'y a pas autant de pièces en stock.' : 'Pas enregistré, réessaie : ' + m;
+      });
+    }
+    plus.onclick = function () { envoyer('ajout'); };
+    moins.onclick = function () { envoyer('retrait'); };
+    maj();
   }
   function ptMaj() {
     var cartons = 0, pieces = 0;
