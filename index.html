@@ -210,6 +210,23 @@
   .jauge > span { display: block; height: 100%; background: var(--ok); }
   .legende { display: flex; gap: 14px; font-size: 12px; color: var(--doux); margin-top: 8px; flex-wrap: wrap; }
   .legende i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; font-style: normal; }
+  /* --- Benefices > Distributeurs --- */
+  #benef-onglets { display: flex; gap: 6px; margin: 10px 0 12px; }
+  #benef-onglets button { flex: 1; padding: 9px; font-size: 14px; }
+  #benef-onglets button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  #distrib-corps .cles { margin-bottom: 10px; }
+  .dligne { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 8px 0; border-top: 1px solid var(--trait); font-size: 14px; }
+  .dligne:first-of-type { border-top: 0; }
+  .dligne b { font-weight: 600; overflow-wrap: anywhere; }
+  .dligne .v { font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .dligne small { grid-column: 1 / -1; color: var(--doux); font-size: 12px; }
+  .dalerte { color: var(--alerte); }
+  .dcol { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 5px; align-items: end; height: 110px; }
+  .dcol div { display: flex; gap: 2px; align-items: flex-end; height: 100%; }
+  .dcol span { flex: 1; border-radius: 3px 3px 0 0; min-height: 2px; }
+  .dlib { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 5px; font-size: 10px; color: var(--doux); text-align: center; margin-top: 4px; }
+  .dn { background: #4f9cf5; } .ds { background: #f2b33d; }
+  .dplus { width: 100%; font-size: 13px; margin-top: 8px; }
   #fiche-benef { margin-top: 12px; }
   #fiche-benef dl { display: grid; grid-template-columns: 1fr auto; gap: 0; margin: 0; }
   #fiche-benef dt { font-size: 14px; color: var(--doux); padding: 6px 0; border-bottom: 1px solid var(--trait); }
@@ -271,7 +288,7 @@
     <button class="mode" data-mode="listing"><i><svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg></i><div><b>Listing</b><span>Scanner les cartes d'un stream et sortir le CSV Whatnot</span></div><em>›</em></button>
     <button class="mode" data-mode="stock"><i><svg viewBox="0 0 24 24"><path d="M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8"/></svg></i><div><b>Inventaire</b><span>Faire entrer des cartes en stock</span></div><em>›</em></button>
     <button class="mode" data-mode="prix"><i><svg viewBox="0 0 24 24"><path d="M20.5 13.5l-7 7a2 2 0 0 1-2.8 0L3 12.8V4h8.8l8.7 8.7a2 2 0 0 1 0 .8zM7.5 8.5h.01"/></svg></i><div><b>Prix plancher</b><span>Scanner une carte pour savoir à partir de quel prix on gagne de l'argent</span></div><em>›</em></button>
-    <button class="mode" data-mode="benefices"><i><svg viewBox="0 0 24 24"><path d="M8 2v4M16 2v4M3 10h18M5 6h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"/></svg></i><div><b>Bénéfices</b><span>Le calendrier des lives et ce qu'ils ont rapporté</span></div><em>›</em></button>
+    <button class="mode" data-mode="benefices"><i><svg viewBox="0 0 24 24"><path d="M8 2v4M16 2v4M3 10h18M5 6h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"/></svg></i><div><b>Bénéfices</b><span>Ce que rapportent les lives et les distributeurs</span></div><em>›</em></button>
   </div>
   <p class="aide" id="msg-menu"></p>
 </section>
@@ -285,6 +302,8 @@
     <div id="benef-msg"></div>
   </div>
   <div id="benef-contenu" hidden>
+    <div id="benef-onglets"><button data-ong="lives" aria-pressed="true">Lives</button><button data-ong="distrib" aria-pressed="false">Distributeurs</button></div>
+    <div id="distrib-corps" hidden></div>
     <div class="filtres" id="benef-filtres"></div>
     <div class="cles" id="benef-cles"></div>
     <div id="benef-chaines"></div>
@@ -1950,7 +1969,7 @@
   };
 
   function benefCharger(mdp) {
-    benefMdp = mdp;
+    benefMdp = mdp; distribDonnees = null; distribOnglet('lives');
     $('benef-verrou').hidden = true;
     $('benef-contenu').hidden = false;
     $('benef-cles').innerHTML = '';
@@ -1989,6 +2008,78 @@
   $('benef-retour').onclick = function () {
     $('ecran-benefices').hidden = true; $('ecran-menu').hidden = false;
   };
+
+  // ---- Benefices > Distributeurs : l'etude des ventes, lue dans l'onglet DISTRIBUTEURS du Sheet ----
+  var distribDonnees = null;
+  function distribOnglet(o) {
+    var d = o === 'distrib';
+    ['benef-filtres', 'benef-cles', 'benef-chaines', 'benef-corps', 'benef-maj'].forEach(function (i) { $(i).style.display = d ? 'none' : ''; });
+    $('fiche-benef').hidden = true;
+    $('distrib-corps').hidden = !d;
+    Array.prototype.forEach.call(document.querySelectorAll('#benef-onglets button'), function (b) {
+      b.setAttribute('aria-pressed', b.dataset.ong === o);
+    });
+    if (d && !distribDonnees) distribCharger();
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('#benef-onglets button'), function (b) {
+    b.onclick = function () { distribOnglet(b.dataset.ong); };
+  });
+  function distribCharger() {
+    $('distrib-corps').innerHTML = '<div class="aide">Lecture des distributeurs…</div>';
+    appeler('distributeurs', { mdp: benefMdp }).then(function (d) {
+      if (!d || !d.resume) { $('distrib-corps').innerHTML = '<div class="aide">Aucune étude pour l\'instant. Elle arrive chaque lundi matin.</div>'; return; }
+      distribDonnees = d; distribRendre();
+    }).catch(function (e) {
+      var m = String(e && e.message || e);
+      $('distrib-corps').innerHTML = '<div class="aide"></div>';
+      $('distrib-corps').firstChild.textContent = m.indexOf('INCONNU') >= 0 ? 'Le serveur ne connaît pas encore les distributeurs.'
+        : m.indexOf('MDP_BENEFICES') >= 0 ? 'Mot de passe refusé : ferme et rouvre les Bénéfices.' : 'Impossible de lire les distributeurs : ' + m;
+    });
+  }
+  function dech(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function dbloc(titre, sous, corps) { return '<div class="bloc"><h3>' + titre + '</h3>' + (sous ? '<p class="sous">' + sous + '</p>' : '') + corps + '</div>'; }
+  function dligne(a, v, s, cl) { return '<div class="dligne"><b>' + a + '</b><span class="v ' + (cl || '') + '">' + v + '</span>' + (s ? '<small>' + s + '</small>' : '') + '</div>'; }
+  function dbarres(L, unite) {
+    var max = 1; L.forEach(function (x) { max = Math.max(max, x[1], x[2]); });
+    return '<div class="dcol">' + L.map(function (x) {
+      return '<div title="' + dech(x[0]) + '"><span class="dn" style="height:' + (x[1] / max * 100) + '%"></span><span class="ds" style="height:' + (x[2] / max * 100) + '%"></span></div>';
+    }).join('') + '</div><div class="dlib">' + L.map(function (x) { return '<span>' + dech(x[0]) + '</span>'; }).join('') + '</div>'
+      + '<div class="legende"><span><i class="dn"></i>Nantes</span><span><i class="ds"></i>Saint-Nazaire</span><span>max ' + Math.round(max).toLocaleString('fr-FR') + unite + '</span></div>';
+  }
+  function dliste(id, L, n) {   // les n premiers, puis « Tout voir »
+    return L.slice(0, n).join('') + (L.length > n ? '<div id="' + id + '" hidden>' + L.slice(n).join('') + '</div><button class="dplus" data-voir="' + id + '">Tout voir (' + L.length + ')</button>' : '');
+  }
+  function deur2(n) { return Number(n).toFixed(2).replace('.', ',') + ' €'; }
+  function distribRendre() {
+    var d = distribDonnees, r = d.resume, h = '';
+    if (d.etat) h += dbloc('État des machines', 'Relevé du ' + dech(d.etat.releve), (d.etat.machines || []).map(function (m) {
+      return dligne(dech(m.nom), m.en_ligne ? 'En ligne' : 'Hors ligne', 'Ventes du jour : ' + beur(m.ventes) + ' (' + m.nb + ') · stock ' + m.stock + ' / ' + m.capacite, m.en_ligne ? 'gain' : 'perte');
+    }).join(''));
+    h += '<div class="cles"><div class="cle large"><div class="lib">Résultat HT depuis la reprise</div><div class="val ' + (r.cumul < 0 ? 'perte' : 'gain') + '">' + beur(r.cumul, true)
+      + '<span class="app">' + bpct(r.rembourse_pct) + ' des machines remboursés</span></div></div>'
+      + '<div class="cle"><div class="lib">Ventes 28 jours</div><div class="val">' + beur(r.ca_28j) + '</div><span class="delta ' + (r.evol_28j < 0 ? 'perte' : 'gain') + '">' + (r.evol_28j < 0 ? '−' : '+') + Math.abs(r.evol_28j) + ' %</span></div>'
+      + '<div class="cle"><div class="lib">Marge brute</div><div class="val">' + bpct(r.marge_28j) + '</div><span class="delta" style="color:var(--doux)">avant loyers</span></div></div>';
+    if (d.actions && d.actions.length) h += dbloc('À faire cette semaine', '', d.actions.map(function (a) { return dligne(dech(a[0]), '', dech(a[1])); }).join(''));
+    h += dbloc('Rythme par mois et seuil', 'TTC. Sous le seuil, la machine perd de l\'argent.',
+      dligne('Nantes', beur(r.ca28_n), 'Seuil : ' + beur(r.seuil_n), r.ca28_n < r.seuil_n ? 'perte' : 'gain') + dligne('Saint-Nazaire', beur(r.ca28_s), 'Seuil : ' + beur(r.seuil_s), r.ca28_s < r.seuil_s ? 'perte' : 'gain'));
+    h += dbloc('Projections', 'Résultat HT par mois, après loyers et frais, sans l\'essence.', (d.projections || []).map(function (p) {
+      return dligne(dech(p[0]), beur(p[2], true), 'CA ' + beur(p[1]) + ' TTC · machines remboursées en ' + (p[3] ? Math.round(p[3]) + ' mois' : 'jamais'), p[2] < 0 ? 'perte' : 'gain');
+    }).join(''));
+    h += dbloc('Jours de la semaine', '€ TTC par jour en moyenne. Meilleur jour : ' + dech(r.jour_top) + '. Jour calme pour remplir : ' + dech(r.jour_creux) + '.', dbarres(d.jours || [], ' €'));
+    h += dbloc('Heures', '% des ventes de chaque machine. Heures fortes : ' + dech(r.heures_top) + '.', dbarres(d.heures || [], ' %'));
+    h += dbloc('Quoi apporter', 'Du plus urgent au moins urgent, pour remonter à 25.', dliste('d-remp', (d.remplissage || []).map(function (x) {
+      return dligne(dech(x[2]), '+' + x[4], (x[0] === 'N' ? 'Nantes' : 'Saint-Nazaire') + ' · casier ' + dech(x[1]) + ' · reste ' + x[3] + (x[5] == null ? '' : x[3] === 0 ? ' · vide' : ' · ' + x[5] + ' jours'), x[5] != null && x[5] <= 21 ? 'dalerte' : '');
+    }), 10));
+    h += dbloc('Produits', '28 derniers jours, du plus vendu au moins vendu.', dliste('d-prod', (d.produits || []).map(function (x) {
+      return dligne(dech(x[0]), beur(x[2]), x[1] + ' vendus · ' + (x[4] == null ? 'prix d\'achat manquant' : 'achat ' + deur2(x[4]) + ' HT · marge ' + x[5] + ' %') + ' · vendu ' + deur2(x[3]));
+    }), 10));
+    h += dbloc('Ventes par mois', '€ TTC.', dbarres(d.mensuel || [], ' €'));
+    h += '<div class="aide">Étude au ' + dech(r.date) + '. Mise à jour chaque lundi matin. ' + r.couverture + ' % des ventes ont un vrai prix d\'achat, le reste est estimé.</div>';
+    $('distrib-corps').innerHTML = h;
+    Array.prototype.forEach.call($('distrib-corps').querySelectorAll('[data-voir]'), function (b) {
+      b.onclick = function () { $(b.dataset.voir).hidden = false; b.remove(); };
+    });
+  }
 
   function benefFiltres() {
     var choix = [['7', '7 jours'], ['30', '30 jours'], ['90', '3 mois'], ['365', '12 mois'], ['tout', 'Tout']];
