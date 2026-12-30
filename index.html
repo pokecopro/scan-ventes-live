@@ -228,6 +228,16 @@
   .dn { background: #4f9cf5; } .ds { background: #f2b33d; }
   .dplus { width: 100%; font-size: 13px; margin-top: 8px; }
   #fiche-benef { margin-top: 12px; }
+  /* --- Admin > Inventaire check --- */
+  .mode[data-mode="check"] { --c: #f0709b; }
+  .ck-avance { height: 12px; border-radius: 6px; background: color-mix(in srgb, var(--trait) 60%, transparent); overflow: hidden; margin: 10px 0 4px; }
+  .ck-avance span { display: block; height: 100%; background: var(--ok); }
+  #ck-corps .cles { margin: 10px 0; }
+  #ck-corps .bloc { margin-top: 10px; }
+  #ck-lieu-boite { margin: 0 0 8px; }
+  #ck-lieu-boite input { padding: 9px 12px; }
+  #ck-msg { min-height: 18px; }
+  #liste .n.gain { color: var(--ok); font-weight: 700; } #liste .n.perte { color: var(--erreur); font-weight: 700; }
   #fiche-benef dl { display: grid; grid-template-columns: 1fr auto; gap: 0; margin: 0; }
   #fiche-benef dt { font-size: 14px; color: var(--doux); padding: 6px 0; border-bottom: 1px solid var(--trait); }
   #fiche-benef dd { margin: 0; padding: 6px 0; text-align: right; border-bottom: 1px solid var(--trait); font-variant-numeric: tabular-nums; font-size: 14px; }
@@ -289,6 +299,7 @@
     <button class="mode" data-mode="stock"><i><svg viewBox="0 0 24 24"><path d="M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8"/></svg></i><div><b>Inventaire</b><span>Faire entrer des cartes en stock</span></div><em>›</em></button>
     <button class="mode" data-mode="prix"><i><svg viewBox="0 0 24 24"><path d="M20.5 13.5l-7 7a2 2 0 0 1-2.8 0L3 12.8V4h8.8l8.7 8.7a2 2 0 0 1 0 .8zM7.5 8.5h.01"/></svg></i><div><b>Prix plancher</b><span>Scanner une carte pour savoir à partir de quel prix on gagne de l'argent</span></div><em>›</em></button>
     <button class="mode" data-mode="benefices"><i><svg viewBox="0 0 24 24"><path d="M8 2v4M16 2v4M3 10h18M5 6h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"/></svg></i><div><b>Bénéfices</b><span>Ce que rapportent les lives et les distributeurs</span></div><em>›</em></button>
+    <button class="mode" data-mode="check"><i><svg viewBox="0 0 24 24"><path d="M9 4h6v3H9zM9 5H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-3M8.5 14l2.5 2.5 4.5-5"/></svg></i><div><b>Inventaire check</b><span>Admin : rescanner les gradées pour vérifier le stock</span></div><em>›</em></button>
   </div>
   <p class="aide" id="msg-menu"></p>
 </section>
@@ -312,6 +323,18 @@
     <button id="benef-oublier" style="width:100%;margin-top:14px;font-size:14px">Oublier le mot de passe sur ce téléphone</button>
   </div>
   <button class="retour" id="benef-retour">Retour au menu</button>
+</section>
+
+<section id="ecran-check" hidden>
+  <div class="entete"><b>Inventaire check · gradées</b><span class="compteur" id="ck-num"></span></div>
+  <div id="ck-verrou" class="bloc" hidden>
+    <p class="sous">Espace admin. Tape le mot de passe des bénéfices pour l'ouvrir.</p>
+    <input type="password" id="ck-mdp" autocomplete="current-password" placeholder="Mot de passe">
+    <button class="principal" id="ck-ouvrir">Ouvrir</button>
+  </div>
+  <div id="ck-corps"></div>
+  <p class="aide" id="ck-msg"></p>
+  <button class="retour" id="ck-retour">Retour au menu</button>
 </section>
 
 <section id="ecran-depart" hidden>
@@ -403,6 +426,7 @@
     </div>
     <p class="aide" id="cadre-msg"></p>
   </div>
+  <div id="ck-lieu-boite" hidden><input id="ck-lieu" type="text" autocomplete="off" maxlength="60" placeholder="Emplacement (facultatif, ex. bac 12)" aria-label="Emplacement"></div>
   <div id="lecteur">
     <video id="video" playsinline muted autoplay></video>
     <div id="viseur"></div>
@@ -496,7 +520,8 @@
     renta: { titre: 'Rentabilité', unite: 'vendue(s)', date: 'Date du live' },
     listing: { titre: 'Listing', unite: 'listée(s)', date: 'Date du stream' },
     stock: { titre: 'Inventaire', unite: 'en stock', date: '' },
-    prix: { titre: 'Prix plancher', unite: '', date: '' }
+    prix: { titre: 'Prix plancher', unite: '', date: '' },
+    check: { titre: 'Inventaire check', unite: '', date: '' }
   };
   var lignes = [];       // cartes du live, la plus récente en premier
   var vus = {};          // "Gradateur certificat" déjà scanné sur ce live
@@ -1134,6 +1159,7 @@
       etat('erreur', 'QR code non reconnu', 'Ce n\'est ni un boîtier PCA, ni un CollectAura, ni un PSA.');
       return;
     }
+    if (session.mode === 'check') { recuCheck(texte, a); return; }
     if (session.mode === 'prix') {
       // mode Prix plancher : rien n'est enregistré, on affiche seulement le prix de vente minimum
       bip(900, 0.08);
@@ -1407,7 +1433,7 @@
   }
 
   window.addEventListener('beforeunload', function (e) {
-    if (file.length) { e.preventDefault(); e.returnValue = ''; }
+    if (file.length || ckFile.length) { e.preventDefault(); e.returnValue = ''; }
   });
 
   // ---- lecture d'une image : zone centrale d'abord, puis zones agrandies ----
@@ -1572,6 +1598,8 @@
     $('stock-pays').value = de ? 'DE' : 'FR';
     var bn = document.querySelector('.mode[data-mode=benefices]');
     if (bn) bn.style.display = de ? 'none' : '';
+    var ck = document.querySelector('.mode[data-mode=check]');
+    if (ck) ck.style.display = de ? 'none' : '';
     if (de) $('msg-menu').textContent = 'Accès Allemagne';
   })();
   (function () {
@@ -1669,10 +1697,11 @@
         });
         return;
       }
-      if (PROFIL === 'DE' && m === 'benefices') return;
+      if (PROFIL === 'DE' && (m === 'benefices' || m === 'check')) return;
       session.code = code; session.mode = m;
       if (m === 'prix') { ouvrirPrix(); return; }
       if (m === 'benefices') { ouvrirBenefices(); return; }
+      if (m === 'check') { ouvrirCheck(); return; }
       $('msg-menu').textContent = '';
       $('titre-depart').textContent = MODES[m].titre + (m === 'stock' ? ' · ' + (PROFIL === 'DE' ? 'Allemagne' : 'France') : '');
       $('champs-live').hidden = (m === 'stock');
@@ -1919,6 +1948,212 @@
     demarrerCamera();
   }
 
+
+  // ---- Admin > Inventaire check : on rescanne les gradées, l'appli dit ce qui manque et ce qui est en trop ----
+  // Le stock n'est jamais modifié ici. Les scans pas encore envoyés sont gardés sur le téléphone.
+  var ckMdp = '', ck = null, ckAttendues = {}, ckVues = {}, ckFile = [], ckOccupe = false, ckLignes = [], ckBloque = false;
+  function ckNb(n) { return Number(n || 0).toLocaleString('fr-FR'); }
+  function ckNom(x) { return x.carte ? (x.carte + ' ' + (x.numero || '')).trim() : x.gradateur + ' n° ' + x.cert; }
+  function ckPourquoi(x) {
+    return x.resultat === 'Vendue' ? 'Notée vendue' + (x.live ? ' sur ' + x.live : '') : x.resultat === 'Stock Allemagne' ? 'Notée dans le stock Allemagne' : 'Jamais entrée en stock dans l\'appli';
+  }
+  function ckErreur(e) {
+    var m = String(e && e.message || e);
+    return /MDP_BENEFICES_ABSENT/.test(m) ? 'Le mot de passe n\'est pas encore enregistré côté serveur.'
+      : /MDP_BENEFICES/.test(m) ? 'Mot de passe incorrect.' : /CODE_INVALIDE/.test(m) ? 'Code d\'accès incorrect.'
+      : /FONCTION_INCONNUE/.test(m) ? 'Le serveur ne connaît pas encore l\'inventaire check.'
+      : /DEJA_EN_COURS/.test(m) ? 'Un inventaire est déjà en cours : reviens au menu puis rouvre cet écran.'
+      : /INVENTAIRE_CLOS/.test(m) ? 'Cet inventaire est clôturé.' : /INVENTAIRE_CHANGE/.test(m) ? 'Un autre inventaire a été commencé.'
+      : 'Connexion impossible : ' + m;
+  }
+  function ckAppel(action, d) { return appeler('inventaireCheck', Object.assign({ mdp: ckMdp, action: action, numero: ck ? ck.numero : '' }, d || {})); }
+  function ckGarder() { ecrire('svl-check-file', ckFile.length ? JSON.stringify({ numero: ck.numero, file: ckFile.map(function (s) { return { gradateur: s.gradateur, cert: s.cert, lieu: s.lieu }; }) }) : ''); }
+
+  function ouvrirCheck() {
+    ecrire('svl-code', session.code); session.live = 'CHECK';
+    $('msg-menu').textContent = ''; $('ck-msg').textContent = ''; $('ck-corps').innerHTML = ''; $('ck-num').textContent = '';
+    $('ecran-menu').hidden = true; $('ecran-check').hidden = false;
+    if (!ckMdp) ckMdp = lire('svl-mdp-benef');
+    $('ck-verrou').hidden = !!ckMdp; $('ck-mdp').value = '';
+    if (ckMdp) ckCharger();
+  }
+  $('ck-ouvrir').onclick = function () {
+    if (!$('ck-mdp').value) { $('ck-msg').textContent = 'Il manque le mot de passe.'; return; }
+    ckMdp = $('ck-mdp').value; ckCharger();
+  };
+  $('ck-mdp').onkeydown = function (e) { if (e.key === 'Enter') $('ck-ouvrir').click(); };
+  $('ck-retour').onclick = function () { $('ecran-check').hidden = true; $('ecran-menu').hidden = false; };
+
+  function ckCharger() { return ckFaire('etat', 'Lecture du stock…'); }
+  function ckFaire(action, attente) {
+    $('ck-msg').textContent = attente;
+    Array.prototype.forEach.call(document.querySelectorAll('#ecran-check button'), function (b) { b.disabled = true; });
+    return ckAppel(action).then(function (r) {
+      $('ck-verrou').hidden = true; $('ck-msg').textContent = '';
+      ckRecevoir(r);
+    }).catch(function (e) {
+      $('ck-msg').textContent = ckErreur(e);
+      if (/MDP_BENEFICES/.test(String(e && e.message))) { ckMdp = ''; $('ck-corps').innerHTML = ''; $('ck-verrou').hidden = false; }
+    }).then(function () { Array.prototype.forEach.call(document.querySelectorAll('#ecran-check button'), function (b) { b.disabled = false; }); });
+  }
+  function ckRecevoir(r) {
+    if (ck && ck.numero && r.numero !== ck.numero) { ckFile = []; ckLignes = []; ecrire('svl-check-file', ''); }   // autre inventaire : les vieux scans ne le concernent pas
+    ck = r; ckBloque = false; ckAttendues = {}; ckVues = {};
+    (r.attendues || []).forEach(function (k) { ckAttendues[k] = true; });
+    (r.scannees || []).forEach(function (k) { ckVues[k] = true; });
+    if (r.etat === 'encours') {
+      // scans restés sur ce téléphone (réseau coupé, page fermée) : on les renvoie
+      if (!ckFile.length) {
+        try { var g = JSON.parse(lire('svl-check-file') || 'null'); if (g && g.numero === r.numero) ckFile = g.file; } catch (e) {}
+      }
+      ckFile.forEach(function (s) { ckVues[s.gradateur + ' ' + s.cert] = true; });
+      ckEnvoyer();
+    }
+    ckRendre();
+  }
+
+  function ckResume(s) {
+    var pct = s.attendues ? s.trouvees / s.attendues * 100 : 0;
+    function cle(lib, v, cl) { return '<div class="cle"><div class="lib">' + lib + '</div><div class="val ' + (cl || '') + '">' + ckNb(v) + '</div></div>'; }
+    return '<div class="ck-avance"><span style="width:' + pct + '%"></span></div><div class="aide">' + (Math.floor(pct * 10) / 10).toFixed(1).replace('.', ',') + ' % du stock retrouvé</div>'
+      + '<div class="cles">' + cle('Attendues', s.attendues) + cle('Trouvées', s.trouvees, 'gain') + cle(ck.etat === 'clos' ? 'Manquantes' : 'Pas encore vues', s.manquantes, s.manquantes ? 'dalerte' : '')
+      + cle('À vérifier', s.vendues + s.absentes + s.allemagne, s.vendues + s.absentes + s.allemagne ? 'perte' : '') + '</div>'
+      + dbloc('Par gradeur', '', Object.keys(s.parGrad).sort().map(function (g) {
+        var x = s.parGrad[g]; return dligne(dech(g), ckNb(x.trouvees) + ' / ' + ckNb(x.trouvees + x.manquantes));
+      }).join(''))
+      + (s.nouvelles ? '<div class="aide">' + ckNb(s.nouvelles) + ' carte(s) entrée(s) en stock depuis le début : non comptées comme manquantes.</div>' : '');
+  }
+  function ckAnomalies(L) {
+    if (!L || !L.length) return '';
+    return dbloc('À vérifier', 'Cartes présentes ici, mais pas « En stock » dans l\'appli. Mets-les de côté.', dliste('ck-anom', L.slice().reverse().map(function (x) {
+      return dligne(dech(ckNom(x)), '', dech(ckPourquoi(x) + ' · ' + x.gradateur + ' ' + x.cert + (x.lieu ? ' · ' + x.lieu : '')));
+    }), 10));
+  }
+  function ckBouton(id, texte, cl) { return '<button id="' + id + '" class="' + (cl || 'retour') + '">' + texte + '</button>'; }
+  function ckVoir() {
+    Array.prototype.forEach.call($('ck-corps').querySelectorAll('[data-voir]'), function (b) { b.onclick = function () { $(b.dataset.voir).hidden = false; b.remove(); }; });
+  }
+  // un appui, puis un deuxième pour confirmer
+  function ckConfirmer(id, texte, suite) {
+    $(id).onclick = function () {
+      var b = this;
+      if (b.dataset.ok === '1') { suite(); return; }
+      var avant = b.textContent; b.dataset.ok = '1'; b.textContent = texte;
+      setTimeout(function () { b.dataset.ok = ''; b.textContent = avant; }, 5000);
+    };
+  }
+  function ckRendre(bilan) {
+    var h = '';
+    $('ck-num').textContent = ck.numero ? 'N° ' + ck.numero : '';
+    if (ck.etat === 'aucun') {
+      h = dbloc('Vérifier le stock des gradées', '', '<p style="margin:6px 0;font-size:14px">' + ckNb(ck.enStock) + ' cartes sont « En stock » dans l\'appli (France). Rescanne tout ce qui est physiquement là : à la fin, tu as la liste de ce qui manque et de ce qui est en trop.</p>'
+        + '<p class="aide">Le stock n\'est pas modifié. Plusieurs téléphones peuvent scanner en même temps.</p>') + ckBouton('ck-commencer', 'Commencer l\'inventaire', 'principal');
+      $('ck-corps').innerHTML = h;
+      $('ck-commencer').onclick = function () { ckFaire('commencer', 'Préparation…'); };
+      return;
+    }
+    if (ck.etat === 'clos') {
+      h = '<div class="aide">Clôturé le ' + dech(ck.fin) + ' (commencé le ' + dech(ck.debut) + ').</div>' + ckResume(ck.resume)
+        + '<div class="aide">Liste des manquantes : onglet « MANQUANTES ' + dech(ck.numero) + ' » du Sheet.</div>'
+        + ckBouton('ck-rouvrir', 'Rouvrir cet inventaire') + ckBouton('ck-commencer', 'Nouvel inventaire');
+      $('ck-corps').innerHTML = h;
+      ckConfirmer('ck-rouvrir', 'Toucher encore pour rouvrir', function () { ckFaire('rouvrir', 'Réouverture…'); });
+      ckConfirmer('ck-commencer', 'Toucher encore pour repartir de zéro', function () { ckFaire('commencer', 'Préparation…'); });
+      return;
+    }
+    h = '<div class="aide">Commencé le ' + dech(ck.debut) + '.</div>' + ckResume(ck.resume)
+      + ckBouton('ck-scanner', ck.resume.trouvees ? 'Continuer à scanner' : 'Scanner les cartes', 'principal')
+      + ckBouton('ck-bilan', 'Voir ce qui manque');
+    if (bilan) h += dbloc('Pas encore vues (' + ckNb(bilan.resume.manquantes) + ')', 'Liste complète : onglet « ' + dech(bilan.onglet) + ' » du Sheet. Une carte vendue en live mais pas scannée en Rentabilité apparaît ici.',
+      bilan.manquantes.length ? dliste('ck-manq', bilan.manquantes.map(function (x) {
+        return dligne(dech(ckNom(x)), dech((x.gradateur === 'CollectAura' ? 'CA' : x.gradateur) + (x.note ? ' ' + x.note : '')), dech('Certificat ' + x.cert + ' · entrée le ' + x.date + ' · n° ' + x.num));
+      }), 20) + (bilan.resume.manquantes > bilan.manquantes.length ? '<p class="aide">Les ' + bilan.manquantes.length + ' premières sont affichées ici.</p>' : '') : '<p class="aide">Tout le stock a été retrouvé.</p>');
+    h += ckAnomalies(ck.anomalies) + ckBouton('ck-cloturer', 'Clôturer l\'inventaire');
+    $('ck-corps').innerHTML = h; ckVoir();
+    $('ck-scanner').onclick = ckScanner;
+    $('ck-bilan').onclick = function () {
+      var b = this; b.disabled = true; $('ck-msg').textContent = 'Calcul de la liste…';
+      ckAppel('bilan').then(function (r) { $('ck-msg').textContent = ''; ck.resume = r.resume; ck.anomalies = r.anomalies; ckRendre(r); })
+        .catch(function (e) { b.disabled = false; $('ck-msg').textContent = ckErreur(e); });
+    };
+    ckConfirmer('ck-cloturer', 'Toucher encore pour clôturer (' + ckNb(ck.resume.manquantes) + ' pas vues)', function () {
+      if (ckFile.length) { $('ck-msg').textContent = ckFile.length + ' scan(s) pas encore envoyé(s) : attends quelques secondes.'; return; }
+      ckFaire('cloturer', 'Clôture…');
+    });
+  }
+
+  function ckScanner() {
+    lignes = []; file = []; vus = {}; compteur = 0; dernierTexte = ''; lot = null; enchere = null;
+    basculerNR(false);
+    $('nom-live').textContent = 'Inventaire check';
+    $('total').parentNode.hidden = false; $('plancher').hidden = true;
+    ['etat', 'envoi', 'liste', 'ck-lieu-boite'].forEach(function (id) { $(id).hidden = false; });
+    ['etapes', 'encheres', 'btn-annuler', 'btn-csv', 'aide-liste'].forEach(function (id) { $(id).hidden = true; });
+    $('msg-csv').textContent = '';
+    $('ecran-check').hidden = true; $('ecran-scan').hidden = false; $('lecteur').hidden = false;
+    etat('', 'Vise le QR code d\'un boîtier', 'Bip aigu : carte trouvée. Bip grave : à mettre de côté.');
+    ckListe(); demarrerCamera();
+  }
+  function finScanCheck() {
+    arreterCamera();
+    $('ck-lieu-boite').hidden = true; $('ecran-scan').hidden = true; $('ecran-check').hidden = false;
+    ckCharger();
+  }
+  function recuCheck(texte, a) {
+    var cle = a.gradateur + ' ' + a.cert;
+    // code-barres sans QR : on ne le croit que si ce certificat PSA est connu
+    if (/^PSAB/.test(texte) && !ckAttendues[cle] && !ckVues[cle]) { refuses[texte] = true; return; }
+    if (ckBloque) { bip(300, 0.25); etat('erreur', 'Inventaire arrêté', 'Touche « Terminer » pour voir où il en est.'); return; }
+    if (ckVues[cle]) { bip(500, 0.12); etat('alerte', 'Déjà comptée', a.gradateur + ' n° ' + a.cert); return; }
+    ckVues[cle] = true;
+    var ok = !!ckAttendues[cle];
+    bip(ok ? 900 : 250, ok ? 0.08 : 0.4);
+    $('lecteur').classList.add('flash'); setTimeout(function () { $('lecteur').classList.remove('flash'); }, 250);
+    var s = { gradateur: a.gradateur, cert: a.cert, lieu: $('ck-lieu').value.trim(), resultat: ok ? 'Trouvée' : '', envoi: true };
+    etat(ok ? 'ok' : 'erreur', ok ? 'Trouvée' : 'Pas en stock dans l\'appli', a.gradateur + ' n° ' + a.cert + (ok ? '' : ' · mets-la de côté, vérification…'));
+    ckLignes.unshift(s); ckLignes = ckLignes.slice(0, 60); ckFile.push(s);
+    ckGarder(); ckListe(); ckEnvoyer();
+  }
+  function ckListe() {
+    if (session.mode !== 'check') return;
+    var attente = ckFile.filter(function (s) { return s.resultat === 'Trouvée'; }).length;
+    $('total').textContent = ckNb(ck.resume.trouvees + attente); $('unite').textContent = '/ ' + ckNb(ck.resume.attendues);
+    $('envoi').textContent = ckFile.length ? ckFile.length + ' carte(s) en cours d\'enregistrement…' : '';
+    $('liste').innerHTML = ckLignes.map(function (l) {
+      var bon = l.resultat === 'Trouvée';
+      return '<li class="' + (l.envoi ? 'envoi' : '') + '"><span class="n ' + (bon ? 'gain' : 'perte') + '">' + (bon ? '✓' : '!') + '</span><span class="c">' + dech(ckNom(l))
+        + '<small>' + dech((bon ? 'Trouvée' : l.resultat ? ckPourquoi(l) : 'Vérification…') + ' · ' + l.gradateur + ' ' + l.cert) + '</small></span><span class="g">' + dech(l.note || '') + '</span></li>';
+    }).join('');
+  }
+  function ckEnvoyer() {
+    if (ckOccupe || !ckFile.length || ckBloque) return;
+    ckOccupe = true;
+    var paquet = ckFile.slice(0, 50);
+    ckAppel('scanner', { scans: paquet.map(function (s) { return { gradateur: s.gradateur, cert: s.cert, lieu: s.lieu }; }) }).then(function (r) {
+      ckOccupe = false; ckFile.splice(0, paquet.length); ckGarder(); ck.resume = r.resume;
+      paquet.forEach(function (s, i) {
+        var x = r.resultats[i] || {}; s.envoi = false;
+        if (x.refuse) { s.resultat = 'Absente du stock'; return; }
+        s.resultat = x.resultat; s.carte = x.carte; s.numero = x.numero; s.note = x.note; s.live = x.live;
+        if (ckLignes[0] === s && session.mode === 'check') {
+          if (x.deja) etat('alerte', 'Déjà comptée sur un autre téléphone', ckNom(s) + ' · ' + s.cert);
+          else etat(s.resultat === 'Trouvée' ? 'ok' : 'erreur', ckNom(s), s.resultat === 'Trouvée' ? 'Trouvée · ' + s.gradateur + ' ' + s.cert : ckPourquoi(s) + ' · mets-la de côté');
+        }
+      });
+      if (session.mode === 'check') { if (!$('ecran-scan').hidden) ckListe(); else if (!$('ecran-check').hidden && !ckFile.length && ck.etat === 'encours') ckRendre(); }
+      if (ckFile.length) setTimeout(ckEnvoyer, 1500);   // on regroupe les scans suivants
+    }).catch(function (e) {
+      ckOccupe = false;
+      var m = String(e && e.message || e);
+      if (/INVENTAIRE_C|MDP_|CODE_INVALIDE|ACCES_REFUSE/.test(m)) {
+        ckBloque = true;
+        if (session.mode === 'check') { bip(250, 0.4); etat('erreur', ckErreur(e), 'Les ' + ckFile.length + ' derniers scans ne sont pas enregistrés.'); }
+        return;
+      }
+      if (session.mode === 'check') $('envoi').textContent = ckFile.length + ' carte(s) gardée(s) sur le téléphone, nouvel essai…';
+      setTimeout(ckEnvoyer, 4000);
+    });
+  }
 
   // ---- Benefices : le calendrier des lives, lu dans l'onglet RENTA du Sheet ----
   var benefLignes = [], benefPeriode = '30', benefOuvert = null, benefMdp = '';
@@ -2763,6 +2998,7 @@
   };
 
   $('btn-changer').onclick = function () {
+    if (session.mode === 'check') { finScanCheck(); return; }
     if (file.length) { etat('alerte', 'Attends la fin de l\'enregistrement', file.length + ' carte(s) en cours.'); return; }
     arreterCamera();
     aCorriger = null; $('panneau-num').hidden = true;
