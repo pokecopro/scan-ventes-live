@@ -1951,11 +1951,11 @@
 
   // ---- Admin > Inventaire check : on rescanne les gradées, l'appli dit ce qui manque et ce qui est en trop ----
   // Le stock n'est jamais modifié ici. Les scans pas encore envoyés sont gardés sur le téléphone.
-  var ckMdp = '', ck = null, ckAttendues = {}, ckVues = {}, ckFile = [], ckOccupe = false, ckLignes = [], ckBloque = false;
+  var ckMdp = '', ck = null, ckAttendues = {}, ckVues = {}, ckFile = [], ckOccupe = false, ckLignes = [], ckBloque = false, ckAjout = false, ckBilanVu = false;
   function ckNb(n) { return Number(n || 0).toLocaleString('fr-FR'); }
   function ckNom(x) { return x.carte ? (x.carte + ' ' + (x.numero || '')).trim() : x.gradateur + ' n° ' + x.cert; }
   function ckPourquoi(x) {
-    return x.resultat === 'Vendue' ? 'Notée vendue' + (x.live ? ' sur ' + x.live : '') : x.resultat === 'Stock Allemagne' ? 'Notée dans le stock Allemagne' : 'Jamais entrée en stock dans l\'appli';
+    return x.resultat === 'Ajoutée au stock' ? 'Ajoutée au stock' : x.resultat === 'Vendue' ? 'Notée vendue' + (x.live ? ' sur ' + x.live : '') : x.resultat === 'Stock Allemagne' ? 'Notée dans le stock Allemagne' : 'Pas encore en stock : ajout en cours';
   }
   function ckErreur(e) {
     var m = String(e && e.message || e);
@@ -2007,7 +2007,7 @@
         try { var g = JSON.parse(lire('svl-check-file') || 'null'); if (g && g.numero === r.numero) ckFile = g.file; } catch (e) {}
       }
       ckFile.forEach(function (s) { ckVues[s.gradateur + ' ' + s.cert] = true; });
-      ckEnvoyer();
+      ckEnvoyer(); ckEntrer();
     }
     ckRendre();
   }
@@ -2021,6 +2021,7 @@
       + dbloc('Par gradeur', '', Object.keys(s.parGrad).sort().map(function (g) {
         var x = s.parGrad[g]; return dligne(dech(g), ckNb(x.trouvees) + ' / ' + ckNb(x.trouvees + x.manquantes));
       }).join(''))
+      + (s.ajoutees ? '<div class="aide">' + ckNb(s.ajoutees) + ' carte(s) ajoutée(s) au stock pendant cet inventaire, comptée(s) dans les trouvées.</div>' : '')
       + (s.nouvelles ? '<div class="aide">' + ckNb(s.nouvelles) + ' carte(s) entrée(s) en stock depuis le début : non comptées comme manquantes.</div>' : '');
   }
   function ckAnomalies(L) {
@@ -2043,11 +2044,11 @@
     };
   }
   function ckRendre(bilan) {
-    var h = '';
+    var h = ''; ckBilanVu = !!bilan;
     $('ck-num').textContent = ck.numero ? 'N° ' + ck.numero : '';
     if (ck.etat === 'aucun') {
       h = dbloc('Vérifier le stock des gradées', '', '<p style="margin:6px 0;font-size:14px">' + ckNb(ck.enStock) + ' cartes sont « En stock » dans l\'appli (France). Rescanne tout ce qui est physiquement là : à la fin, tu as la liste de ce qui manque et de ce qui est en trop.</p>'
-        + '<p class="aide">Le stock n\'est pas modifié. Plusieurs téléphones peuvent scanner en même temps.</p>') + ckBouton('ck-commencer', 'Commencer l\'inventaire', 'principal');
+        + '<p class="aide">Une carte absente du stock y entre toute seule quand tu la scannes. Une carte notée vendue n\'est pas modifiée. Plusieurs téléphones peuvent scanner en même temps.</p>') + ckBouton('ck-commencer', 'Commencer l\'inventaire', 'principal');
       $('ck-corps').innerHTML = h;
       $('ck-commencer').onclick = function () { ckFaire('commencer', 'Préparation…'); };
       return;
@@ -2078,6 +2079,7 @@
     };
     ckConfirmer('ck-cloturer', 'Toucher encore pour clôturer (' + ckNb(ck.resume.manquantes) + ' pas vues)', function () {
       if (ckFile.length) { $('ck-msg').textContent = ckFile.length + ' scan(s) pas encore envoyé(s) : attends quelques secondes.'; return; }
+      if (ckAjout) { $('ck-msg').textContent = 'Des cartes sont en train d\'entrer en stock : attends quelques secondes.'; return; }
       ckFaire('cloturer', 'Clôture…');
     });
   }
@@ -2091,7 +2093,7 @@
     ['etapes', 'encheres', 'btn-annuler', 'btn-csv', 'aide-liste'].forEach(function (id) { $(id).hidden = true; });
     $('msg-csv').textContent = '';
     $('ecran-check').hidden = true; $('ecran-scan').hidden = false; $('lecteur').hidden = false;
-    etat('', 'Vise le QR code d\'un boîtier', 'Bip aigu : carte trouvée. Bip grave : à mettre de côté.');
+    etat('', 'Vise le QR code d\'un boîtier', 'Bip aigu : carte trouvée. Absente du stock : elle y entre toute seule. Bip grave : à mettre de côté.');
     ckListe(); demarrerCamera();
   }
   function finScanCheck() {
@@ -2107,10 +2109,10 @@
     if (ckVues[cle]) { bip(500, 0.12); etat('alerte', 'Déjà comptée', a.gradateur + ' n° ' + a.cert); return; }
     ckVues[cle] = true;
     var ok = !!ckAttendues[cle];
-    bip(ok ? 900 : 250, ok ? 0.08 : 0.4);
+    bip(ok ? 900 : 650, ok ? 0.08 : 0.15);
     $('lecteur').classList.add('flash'); setTimeout(function () { $('lecteur').classList.remove('flash'); }, 250);
     var s = { gradateur: a.gradateur, cert: a.cert, lieu: $('ck-lieu').value.trim(), resultat: ok ? 'Trouvée' : '', envoi: true };
-    etat(ok ? 'ok' : 'erreur', ok ? 'Trouvée' : 'Pas en stock dans l\'appli', a.gradateur + ' n° ' + a.cert + (ok ? '' : ' · mets-la de côté, vérification…'));
+    etat(ok ? 'ok' : 'alerte', ok ? 'Trouvée' : 'Pas en stock', a.gradateur + ' n° ' + a.cert + (ok ? '' : ' · vérification…'));
     ckLignes.unshift(s); ckLignes = ckLignes.slice(0, 60); ckFile.push(s);
     ckGarder(); ckListe(); ckEnvoyer();
   }
@@ -2120,10 +2122,41 @@
     $('total').textContent = ckNb(ck.resume.trouvees + attente); $('unite').textContent = '/ ' + ckNb(ck.resume.attendues);
     $('envoi').textContent = ckFile.length ? ckFile.length + ' carte(s) en cours d\'enregistrement…' : '';
     $('liste').innerHTML = ckLignes.map(function (l) {
-      var bon = l.resultat === 'Trouvée';
+      var bon = l.resultat === 'Trouvée' || l.resultat === 'Ajoutée au stock';
       return '<li class="' + (l.envoi ? 'envoi' : '') + '"><span class="n ' + (bon ? 'gain' : 'perte') + '">' + (bon ? '✓' : '!') + '</span><span class="c">' + dech(ckNom(l))
-        + '<small>' + dech((bon ? 'Trouvée' : l.resultat ? ckPourquoi(l) : 'Vérification…') + ' · ' + l.gradateur + ' ' + l.cert) + '</small></span><span class="g">' + dech(l.note || '') + '</span></li>';
+        + '<small>' + dech((l.resultat === 'Trouvée' ? 'Trouvée' : l.resultat ? ckPourquoi(l) : 'Vérification…') + ' · ' + l.gradateur + ' ' + l.cert) + '</small></span><span class="g">' + dech(l.note || '') + '</span></li>';
     }).join('');
+  }
+  // vendue ou en Allemagne : bip grave, même si d'autres cartes ont été scannées entre-temps
+  function ckAlerter(s) {
+    if (session.mode !== 'check' || (s.resultat !== 'Vendue' && s.resultat !== 'Stock Allemagne')) return;
+    bip(250, 0.4); etat('erreur', ckNom(s), ckPourquoi(s) + ' · ' + s.gradateur + ' ' + s.cert + ' · mets-la de côté');
+  }
+  // les cartes absentes du stock y entrent toutes seules, par petits paquets
+  function ckEntrer() {
+    if (ckAjout || ckBloque || !ck || ck.etat !== 'encours' || !ck.resume.absentes) return;
+    ckAjout = true;
+    ckAppel('entrer').then(function (r) {
+      ckAjout = false; ck.resume = r.resume;
+      r.faites.forEach(function (x) {
+        var k = x.gradateur + ' ' + x.cert;
+        ck.anomalies = (ck.anomalies || []).filter(function (a) { return x.resultat === 'Vendue' || a.gradateur + ' ' + a.cert !== k; });
+        ckLignes.forEach(function (l, i) {
+          if (l.gradateur + ' ' + l.cert !== k) return;
+          l.resultat = x.resultat; l.carte = x.carte; l.numero = x.numero; l.note = x.note; l.live = x.live;
+          if (i === 0 && session.mode === 'check' && x.resultat === 'Ajoutée au stock') etat('ok', ckNom(l), 'Ajoutée au stock · ' + l.gradateur + ' ' + l.cert);
+        });
+        ckAlerter(x);
+      });
+      if (session.mode === 'check') {
+        if (!$('ecran-scan').hidden) ckListe();
+        else if (!$('ecran-check').hidden && ck.etat === 'encours' && !ckBilanVu && !document.querySelector('#ck-corps [data-ok="1"]')) ckRendre();
+      }
+      if (r.faites.length) setTimeout(ckEntrer, 500);
+    }).catch(function (e) {
+      ckAjout = false;
+      if (!/INVENTAIRE_C|MDP_|CODE_INVALIDE|ACCES_REFUSE|ACTION_INCONNUE/.test(String(e && e.message || e))) setTimeout(ckEntrer, 6000);
+    });
   }
   function ckEnvoyer() {
     if (ckOccupe || !ckFile.length || ckBloque) return;
@@ -2137,10 +2170,13 @@
         s.resultat = x.resultat; s.carte = x.carte; s.numero = x.numero; s.note = x.note; s.live = x.live;
         if (ckLignes[0] === s && session.mode === 'check') {
           if (x.deja) etat('alerte', 'Déjà comptée sur un autre téléphone', ckNom(s) + ' · ' + s.cert);
-          else etat(s.resultat === 'Trouvée' ? 'ok' : 'erreur', ckNom(s), s.resultat === 'Trouvée' ? 'Trouvée · ' + s.gradateur + ' ' + s.cert : ckPourquoi(s) + ' · mets-la de côté');
+          else if (s.resultat === 'Trouvée') etat('ok', ckNom(s), 'Trouvée · ' + s.gradateur + ' ' + s.cert);
+          else if (s.resultat === 'Absente du stock') etat('alerte', ckNom(s), ckPourquoi(s));
         }
+        if (!x.deja) ckAlerter(s);
       });
       if (session.mode === 'check') { if (!$('ecran-scan').hidden) ckListe(); else if (!$('ecran-check').hidden && !ckFile.length && ck.etat === 'encours') ckRendre(); }
+      ckEntrer();
       if (ckFile.length) setTimeout(ckEnvoyer, 1500);   // on regroupe les scans suivants
     }).catch(function (e) {
       ckOccupe = false;
